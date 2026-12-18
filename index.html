@@ -794,7 +794,7 @@ reportData=function(){
 
 function reportHtml(c,data){const memberText=c.scope==='individual'&&c.memberId?memberName(c.memberId):'All Members',body=data.rows.length?data.rows.map(r=>'<tr>'+r.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${data.headers.length}" class="empty">No records found for the selected period.</td></tr>`;return`<div class="reportDoc"><h1>MAZIMA CBS PEWOSA SSAMBWE</h1><h2>${esc(reportTitle(c))}</h2><p><b>Period:</b> ${esc(c.from)} to ${esc(c.to)} &nbsp; <b>Member:</b> ${esc(memberText)}</p><div class="reportTotals">${(data.totals||[]).map(x=>`<div class="reportTotal">${esc(x)}</div>`).join('')}</div><div class="tableWrap"><table class="reportTable"><thead><tr>${data.headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div><p style="margin-top:18px;font-size:12px">Generated ${fridayLabel(new Date())} by ${esc(currentRole)}.</p></div>`}
 function viewSelectedReport(){if(currentRole!=='Chairperson')return showToast('Only the Chairperson can use the general report centre.');const c=reportConfig();openModal(`<h2>${esc(reportTitle(c))}</h2><div style="max-width:100%;overflow:auto">${reportHtml(c,reportData())}</div><div class="actions" style="margin-top:14px"><button class="btn gray" onclick="printSelectedReport()">🖨 Print</button><button class="btn green" onclick="exportSelectedReportExcel()">📊 Excel</button><button class="btn purple" style="background:#7040c8" onclick="exportSelectedReportPDF()">📄 PDF</button></div>`)}
-function reportWindow(c,data){const w=window.open('','_blank','width=1100,height=800');if(!w)return showToast('Please allow pop-ups for report printing/export.');w.document.write(`<html><head><title>${esc(reportTitle(c))}</title><style>body{font-family:Arial,Helvetica,sans-serif;color:#17313d;padding:28px}h1{color:#137d3b;margin:0 0 6px}h2{margin:0 0 10px}p{font-size:13px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cfd9de;padding:7px 8px;text-align:left;font-size:11px}th{background:#edf3f5}.reportTotals{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.reportTotal{border:1px solid #d5e0e4;padding:7px 10px;border-radius:7px;font-weight:bold}@media print{body{padding:10mm}button{display:none!important}tr{page-break-inside:avoid}thead{display:table-header-group}}</style></head><body>${reportHtml(c,data)}<script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script><script>
+function reportWindow(c,data){const w=window.open('','_blank','width=1100,height=800');if(!w)return showToast('Please allow pop-ups for report printing/export.');w.document.write(`<html><head><title>${esc(reportTitle(c))}</title><style>body{font-family:Arial,Helvetica,sans-serif;color:#17313d;padding:28px}h1{color:#137d3b;margin:0 0 6px}h2{margin:0 0 10px}p{font-size:13px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cfd9de;padding:7px 8px;text-align:left;font-size:11px}th{background:#edf3f5}.reportTotals{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.reportTotal{border:1px solid #d5e0e4;padding:7px 10px;border-radius:7px;font-weight:bold}@media print{body{padding:10mm}button{display:none!important}tr{page-break-inside:avoid}thead{display:table-header-group}}</style></head><body>${reportHtml(c,data)}<script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`);w.document.close();}
 (function(){
   function repairMazimaTicker(){
     try{
@@ -812,7 +812,7 @@ function reportWindow(c,data){const w=window.open('','_blank','width=1100,height
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',repairMazimaTicker);else repairMazimaTicker();
   setTimeout(repairMazimaTicker,500);
 })();
-<\/script>
+</script>
 <script>
 /* V22 SURGICAL MEMBER LOAN PORTAL ACTIVATION
    Keeps the protected V22 loan workflow intact. Members can open the existing
@@ -828,7 +828,7 @@ function reportWindow(c,data){const w=window.open('','_blank','width=1100,height
     window.openLoanForm();
   };
 })();
-<\/script>
+</script>
 
 <style id="mazima-requested-layout-tidy">
 /* Keep the combined member-payment entry point only in the Cash & Bank header. */
@@ -994,7 +994,7 @@ table:has(#cashBankTable) td .btn {font-size:10px !important; padding:4px 6px !i
   };
   try{window.renderCashBank();}catch(e){console.error('MAZIMA linked cashbook reconciliation',e);}
 })();
-<\/script>
+</script>
 
 
 <script>
@@ -1070,7 +1070,7 @@ table:has(#cashBankTable) td .btn {font-size:10px !important; padding:4px 6px !i
 })();
 </script>
 
-</body></html>`);w.document.close()}
+<script>
 function printSelectedReport(){if(currentRole!=='Chairperson')return showToast('Only the Chairperson can print general reports.');const c=reportConfig();reportWindow(c,reportData())}
 function exportSelectedReportPDF(){if(currentRole!=='Chairperson')return showToast('Only the Chairperson can export reports.');showToast('PDF export opened. Choose “Save as PDF” in the print dialog.');const c=reportConfig();reportWindow(c,reportData())}
 function exportSelectedReportExcel(){if(currentRole!=='Chairperson')return showToast('Only the Chairperson can export reports.');const c=reportConfig(),d=reportData(),table='<table border="1"><tr>'+d.headers.map(h=>`<th>${esc(h)}</th>`).join('')+'</tr>'+d.rows.map(r=>'<tr>'+r.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join(''),html=`<html><head><meta charset="UTF-8"></head><body><h2>MAZIMA CBS PEWOSA SSAMBWE</h2><h3>${esc(reportTitle(c))}</h3><p>Period: ${esc(c.from)} to ${esc(c.to)}</p>${table}</body></html>`,blob=new Blob([html],{type:'application/vnd.ms-excel;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${reportTitle(c).replace(/[^a-z0-9]+/gi,'_')}_${c.from}_${c.to}.xls`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);showToast('Excel report exported.')}
