@@ -794,7 +794,9 @@ reportData=function(){
 
 function reportHtml(c,data){const memberText=c.scope==='individual'&&c.memberId?memberName(c.memberId):'All Members',body=data.rows.length?data.rows.map(r=>'<tr>'+r.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${data.headers.length}" class="empty">No records found for the selected period.</td></tr>`;return`<div class="reportDoc"><h1>MAZIMA CBS PEWOSA SSAMBWE</h1><h2>${esc(reportTitle(c))}</h2><p><b>Period:</b> ${esc(c.from)} to ${esc(c.to)} &nbsp; <b>Member:</b> ${esc(memberText)}</p><div class="reportTotals">${(data.totals||[]).map(x=>`<div class="reportTotal">${esc(x)}</div>`).join('')}</div><div class="tableWrap"><table class="reportTable"><thead><tr>${data.headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div><p style="margin-top:18px;font-size:12px">Generated ${fridayLabel(new Date())} by ${esc(currentRole)}.</p></div>`}
 function viewSelectedReport(){if(currentRole!=='Chairperson')return showToast('Only the Chairperson can use the general report centre.');const c=reportConfig();openModal(`<h2>${esc(reportTitle(c))}</h2><div style="max-width:100%;overflow:auto">${reportHtml(c,reportData())}</div><div class="actions" style="margin-top:14px"><button class="btn gray" onclick="printSelectedReport()">🖨 Print</button><button class="btn green" onclick="exportSelectedReportExcel()">📊 Excel</button><button class="btn purple" style="background:#7040c8" onclick="exportSelectedReportPDF()">📄 PDF</button></div>`)}
-function reportWindow(c,data){const w=window.open('','_blank','width=1100,height=800');if(!w)return showToast('Please allow pop-ups for report printing/export.');w.document.write(`<html><head><title>${esc(reportTitle(c))}</title><style>body{font-family:Arial,Helvetica,sans-serif;color:#17313d;padding:28px}h1{color:#137d3b;margin:0 0 6px}h2{margin:0 0 10px}p{font-size:13px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cfd9de;padding:7px 8px;text-align:left;font-size:11px}th{background:#edf3f5}.reportTotals{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.reportTotal{border:1px solid #d5e0e4;padding:7px 10px;border-radius:7px;font-weight:bold}@media print{body{padding:10mm}button{display:none!important}tr{page-break-inside:avoid}thead{display:table-header-group}}</style></head><body>${reportHtml(c,data)}<script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`);w.document.close();}
+function reportWindow(c,data){const w=window.open('','_blank','width=1100,height=800');if(!w)return showToast('Please allow pop-ups for report printing/export.');w.document.write(`<html><head><title>${esc(reportTitle(c))}</title><style>body{font-family:Arial,Helvetica,sans-serif;color:#17313d;padding:28px}h1{color:#137d3b;margin:0 0 6px}h2{margin:0 0 10px}p{font-size:13px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cfd9de;padding:7px 8px;text-align:left;font-size:11px}th{background:#edf3f5}.reportTotals{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.reportTotal{border:1px solid #d5e0e4;padding:7px 10px;border-radius:7px;font-weight:bold}@media print{body{padding:10mm}button{display:none!important}tr{page-break-inside:avoid}thead{display:table-header-group}}</style></head><body>${reportHtml(c,data)}<script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script>
+
+</body></html>`);w.document.close();}
 (function(){
   function repairMazimaTicker(){
     try{
@@ -2936,20 +2938,70 @@ window.saveSaccoExpenditure=async function(){
     }catch(e){if(btn){btn.disabled=false;btn.textContent='Save Member Receipt & Account Deposit'}showToast(e.message||'Receipt could not be saved.');}
   };
 
-  // Cashbook uses a stable posting order (created_at when available, otherwise date and ID).
+  // Cashbook running balances reconcile to each account's stored closing balance.
+  // Reversed entries and their linked reversal rows remain visible but never move cash.
   window.renderCashBank=function(){
-    const c=cashAccount('Cash'),b=cashAccount('Bank'),set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=money(v)};set('cashBalance',Number(c?.balance||0));set('bankBalance',Number(b?.balance||0));
-    setDateDefaults('cashBankFrom','cashBankTo');const from=document.getElementById('cashBankFrom')?.value||'1900-01-01',to=document.getElementById('cashBankTo')?.value||isoLocalDate(new Date()),acct=document.getElementById('cashBankFilterAccount')?.value||'all';
-    const stamp=e=>{const v=e.created_at||e.posted_at||e.createdAt||e.postedAt;return v?String(v):String(e.id||'')};
-    // Calculate balances in chronological order, then show the newest transaction date first.
-    const all=[...(db.cashBankEntries||[])].sort((a,b)=>{const d=String(a.date||'').slice(0,10).localeCompare(String(b.date||'').slice(0,10));return d||(stamp(a).localeCompare(stamp(b)))||String(a.id||'').localeCompare(String(b.id||''))});
-    const byAccount=e=>{const a=cashAccount(e.account_id||e.accountId);return acct==='all'||a?.account_type===acct};
-    const opening={Cash:0,Bank:0};all.filter(e=>String(e.date||'').slice(0,10)<from).forEach(e=>{const a=cashAccount(e.account_id||e.accountId);if(a&&opening[a.account_type]!==undefined)opening[a.account_type]+=(e.entry_type==='Withdrawal'?-1:1)*Number(e.amount||0)});
-    const running={Cash:opening.Cash,Bank:opening.Bank};const chronological=all.filter(e=>byAccount(e)&&String(e.date||'').slice(0,10)>=from&&String(e.date||'').slice(0,10)<=to).map((e,i)=>{const a=cashAccount(e.account_id||e.accountId),key=a?.account_type||'Cash',amount=Number(e.amount||0);running[key]=(running[key]||0)+(e.entry_type==='Withdrawal'?-amount:amount);return {e,a,amount,r:running[key],seq:i+1}});const rows=chronological.reverse();
+    const c=cashAccount('Cash'),b=cashAccount('Bank'),set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=money(v)};
+    set('cashBalance',Number(c?.balance||0));set('bankBalance',Number(b?.balance||0));
+    setDateDefaults('cashBankFrom','cashBankTo');
+    const from=document.getElementById('cashBankFrom')?.value||'1900-01-01';
+    const to=document.getElementById('cashBankTo')?.value||isoLocalDate(new Date());
+    const acct=document.getElementById('cashBankFilterAccount')?.value||'all';
+    const all=[...(db.cashBankEntries||[])].sort((a,b)=>{
+      const d=String(a.date||'').slice(0,10).localeCompare(String(b.date||'').slice(0,10));
+      const stamp=x=>String(x.created_at||x.posted_at||x.createdAt||x.postedAt||x.id||'');
+      return d||stamp(a).localeCompare(stamp(b))||String(a.id||'').localeCompare(String(b.id||''));
+    });
+    const accountOf=e=>cashAccount(e.account_id||e.accountId);
+    const excluded=e=>!!(e.reversed||e.is_reversed||e.reversal_of);
+    const signed=e=>(String(e.entry_type||'').toLowerCase()==='withdrawal'?-1:1)*Number(e.amount||0);
+    const accounts=[c,b].filter(Boolean);
+    const base={};
+    accounts.forEach(a=>{
+      const aid=String(a.id);
+      const net=all.filter(e=>String(e.account_id||e.accountId||'')===aid&&!excluded(e)).reduce((n,e)=>n+signed(e),0);
+      // Back-calculate the opening ledger amount so all valid movements close at the
+      // authoritative account balance; no database transaction or balance is changed.
+      base[aid]=Number(a.balance||0)-net;
+    });
+    const opening={};
+    accounts.forEach(a=>{
+      const aid=String(a.id);
+      const before=all.filter(e=>String(e.account_id||e.accountId||'')===aid&&String(e.date||'').slice(0,10)<from&&!excluded(e)).reduce((n,e)=>n+signed(e),0);
+      opening[aid]=base[aid]+before;
+    });
+    const running={...opening},totals={};
+    accounts.forEach(a=>totals[String(a.id)]={receipts:0,payments:0});
+    const chronological=all.filter(e=>{
+      const a=accountOf(e),day=String(e.date||'').slice(0,10);
+      return a&&(acct==='all'||a.account_type===acct)&&day>=from&&day<=to;
+    }).map((e,i)=>{
+      const a=accountOf(e),aid=String(a.id),amount=Number(e.amount||0),skip=excluded(e);
+      if(!skip){
+        running[aid]=(running[aid]||0)+signed(e);
+        if(String(e.entry_type||'').toLowerCase()==='withdrawal')totals[aid].payments+=amount;
+        else totals[aid].receipts+=amount;
+      }
+      return {e,a,amount,r:running[aid]||0,seq:i+1,skip};
+    });
+    const rows=chronological.reverse();
     const tb=document.getElementById('cashBankTable');if(!tb)return;
-    const table=tb.closest('table');if(table){const head=table.querySelector('thead tr');if(head)head.innerHTML='<th>Posting #</th><th>Date</th><th>Account</th><th>Particulars / Member</th><th>Debit — Receipt</th><th>Credit — Payment</th><th>Running Balance</th><th>Reference / Note</th><th>Action</th>';}
-    tb.innerHTML=rows.length?rows.map(x=>{const e=x.e,receipt=e.entry_type!=='Withdrawal',linked=!!(e.related_transaction_id||e.related_repayment_id);return `<tr><td>${x.seq}</td><td>${esc(isoLocalDate(e.date))}</td><td>${esc(x.a?.name||x.a?.account_type||'—')}</td><td>${esc(e.member_id?memberName(e.member_id):(e.note||'—'))}</td><td class="cashDebit">${receipt?money(x.amount):'—'}</td><td class="cashCredit">${receipt?'—':money(x.amount)}</td><td><b>${money(x.r)}</b></td><td>${esc(e.note||'—')}<br><small>${esc(String(e.id||'').slice(0,12))}</small></td><td>${e.reversed?'<span class="badge reversed">REVERSED</span>':`<button class="btn orange" style="background:#ef8413" onclick="reverseCashBankEntry('${e.id}')">↩ Reverse</button>`}${currentRole==='Chairperson'?` <button class="btn red" onclick="hardDeleteCashBankEntry('${e.id}')">Hard Delete</button>`:''}${linked?'<small class="muted">Linked record</small>':''}</td></tr>`}).join(''):`<tr><td colspan="9" class="empty">No cash/bank activity in the selected period.</td></tr>`;
-    const summary=document.getElementById('cashBankSummary');if(summary){const cards=(acct==='all'?[c,b].filter(Boolean):[c,b].filter(a=>a&&(a.account_type===acct))).map(a=>{const list=rows.filter(x=>(x.e.account_id||x.e.accountId)===a.id),receipts=list.filter(x=>x.e.entry_type!=='Withdrawal').reduce((n,x)=>n+x.amount,0),payments=list.filter(x=>x.e.entry_type==='Withdrawal').reduce((n,x)=>n+x.amount,0),openingBal=opening[a.account_type]||0;return `<span class="reportTotal"><b>${esc(a.name||a.account_type)}</b><br>Opening: ${money(openingBal)} &nbsp; Debit / Receipts: ${money(receipts)} &nbsp; Credit / Payments: ${money(payments)} &nbsp; Closing: ${money(openingBal+receipts-payments)}</span>`}).join('');summary.innerHTML=`<b>Cashbook — debit/credit format.</b> Receipts increase cash (Debit); payments reduce cash (Credit). Posting sequence follows creation/posting order where available, not merely the backdated transaction date. <div class="reportTotals">${cards}</div>`;}
+    const table=tb.closest('table');
+    if(table){const head=table.querySelector('thead tr');if(head)head.innerHTML='<th>Posting #</th><th>Date</th><th>Account</th><th>Particulars / Member</th><th>Debit — Receipt</th><th>Credit — Payment</th><th>Running Balance</th><th>Reference / Note</th><th>Action</th>';}
+    tb.innerHTML=rows.length?rows.map(x=>{
+      const e=x.e,receipt=String(e.entry_type||'').toLowerCase()!=='withdrawal',linked=!!(e.related_transaction_id||e.related_repayment_id);
+      const action=e.reversed?'<span class="badge reversed">REVERSED</span>':(e.reversal_of?'<span class="badge reversed">REVERSAL PAIR — EXCLUDED</span>':`<button class="btn orange" style="background:#ef8413" onclick="reverseCashBankEntry('${e.id}')">↩ Reverse</button>`);
+      return `<tr><td>${x.seq}</td><td>${esc(isoLocalDate(e.date))}</td><td>${esc(x.a?.name||x.a?.account_type||'—')}</td><td>${esc(e.member_id?memberName(e.member_id):(e.note||'—'))}</td><td class="cashDebit">${receipt?money(x.amount):'—'}</td><td class="cashCredit">${receipt?'—':money(x.amount)}</td><td><b>${money(x.r)}</b></td><td>${esc(e.note||'—')}<br><small>${esc(String(e.id||'').slice(0,12))}</small></td><td>${action}${currentRole==='Chairperson'?` <button class="btn red" onclick="hardDeleteCashBankEntry('${e.id}')">Hard Delete</button>`:''}${linked?'<small class="muted">Linked record</small>':''}</td></tr>`;
+    }).join(''):`<tr><td colspan="9" class="empty">No cash/bank activity in the selected period.</td></tr>`;
+    const summary=document.getElementById('cashBankSummary');
+    if(summary){
+      const chosen=accounts.filter(a=>acct==='all'||a.account_type===acct);
+      const cards=chosen.map(a=>{
+        const aid=String(a.id),t=totals[aid]||{receipts:0,payments:0},close=running[aid]??opening[aid]??0;
+        return `<span class="reportTotal"><b>${esc(a.name||a.account_type)}</b><br>Opening: ${money(opening[aid]||0)} &nbsp; Debit / Receipts: ${money(t.receipts)} &nbsp; Credit / Payments: ${money(t.payments)} &nbsp; Closing: ${money(close)} &nbsp; Account balance: ${money(a.balance||0)}</span>`;
+      }).join('');
+      summary.innerHTML=`<b>Cashbook — debit/credit format.</b> Receipts increase cash (Debit); payments reduce cash (Credit). Reversed entries and their matching reversal rows remain visible but are excluded from balances. <div class="reportTotals">${cards}</div>`;
+    }
   };
   window.hardDeleteCashBankEntry=async function(id){
     if(currentRole!=='Chairperson')return showToast('Only the Chairperson can permanently delete cashbook entries.');
@@ -3005,5 +3057,62 @@ window.saveSaccoExpenditure=async function(){
 })();
 </script>
 
+<script id="mazima-cashbook-final-print-export-consistency">
+(function(){
+  // Keep print/PDF and Excel on the same reversal-aware running-balance rules
+  // as the on-screen ledger and Cash/Bank statement reports.
+  const accounts=()=>db.cashBankAccounts||[];
+  const entries=()=>db.cashBankEntries||[];
+  const idOf=e=>String(e.account_id||e.accountId||'');
+  const excluded=e=>!!(e.reversed||e.is_reversed||e.reversal_of);
+  const signed=e=>(String(e.entry_type||'').toLowerCase()==='withdrawal'?-1:1)*Number(e.amount||0);
+  const stamp=e=>String(e.created_at||e.posted_at||e.createdAt||e.postedAt||e.id||'');
+  const ordered=()=>[...entries()].sort((a,b)=>String(a.date||'').slice(0,10).localeCompare(String(b.date||'').slice(0,10))||stamp(a).localeCompare(stamp(b))||String(a.id||'').localeCompare(String(b.id||'')));
+  function buildReport(){
+    const cfg=typeof cashBankReportConfig==='function'?cashBankReportConfig():{account:'all',from:'',to:''};
+    const from=String(cfg.from||'1900-01-01').slice(0,10);
+    const to=String(cfg.to||new Date().toISOString().slice(0,10)).slice(0,10);
+    const list=accounts(),all=ordered();
+    const selected=list.filter(a=>cfg.account==='all'||String(a.account_type||'')===String(cfg.account));
+    const base={},opening={},running={},period={};
+    for(const a of selected){
+      const aid=String(a.id);
+      const net=all.filter(e=>idOf(e)===aid&&!excluded(e)).reduce((v,e)=>v+signed(e),0);
+      base[aid]=Number(a.balance||0)-net;
+      const before=all.filter(e=>idOf(e)===aid&&String(e.date||'').slice(0,10)<from&&!excluded(e)).reduce((v,e)=>v+signed(e),0);
+      opening[aid]=base[aid]+before;running[aid]=opening[aid];period[aid]={receipts:0,payments:0};
+    }
+    const rows=[];
+    for(const e of all){
+      const aid=idOf(e),a=selected.find(x=>String(x.id)===aid);
+      const day=String(e.date||'').slice(0,10);
+      if(!a||day<from||day>to)continue;
+      const amount=Number(e.amount||0),skip=excluded(e),withdraw=String(e.entry_type||'').toLowerCase()==='withdrawal';
+      if(!skip){running[aid]+=signed(e);if(withdraw)period[aid].payments+=amount;else period[aid].receipts+=amount;}
+      const status=e.reversed||e.is_reversed?'REVERSED':(e.reversal_of?'REVERSAL PAIR — EXCLUDED':'POSTED');
+      rows.push([day,a.name||a.account_type||'—',skip?(status==='REVERSED'?'Reversed '+e.entry_type:'Reversal pair — excluded'):String(e.entry_type||''),money(amount),e.member_id?memberName(e.member_id):'—',money(running[aid]),e.note||'—',status]);
+    }
+    const totals=selected.map(a=>{const aid=String(a.id),p=period[aid];return {name:a.name||a.account_type||'Account',opening:opening[aid],receipts:p.receipts,payments:p.payments,closing:running[aid],stored:Number(a.balance||0)};});
+    return {from,to,rows,totals,account:cfg.account||'all'};
+  }
+  function reportHtml(r,title){
+    const body=r.rows.length?r.rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="8">No entries in the selected period.</td></tr>';
+    const sums=r.totals.map(x=>'<p><b>'+esc(x.name)+'</b> — Opening: '+money(x.opening)+' | Receipts: '+money(x.receipts)+' | Payments: '+money(x.payments)+' | Closing: <b>'+money(x.closing)+'</b> | Stored balance: '+money(x.stored)+'</p>').join('');
+    return '<!doctype html><html><head><meta charset="UTF-8"><title>'+esc(title)+'</title><style>body{font:12px Arial,sans-serif;padding:24px;color:#17313d}h1{color:#137d3b}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cfd9de;padding:6px;text-align:left;vertical-align:top}th{background:#edf3f5}p{margin:8px 0}.note{font-size:11px;color:#526b75}@media print{body{padding:8mm}tr{break-inside:avoid}}</style></head><body><h1>MAZIMA CBS PEWOSA SSAMBWE</h1><h2>'+esc(title)+'</h2><p>Period: '+esc(r.from)+' to '+esc(r.to)+'</p>'+sums+'<p class="note">Reversed entries and matching reversal rows are retained in history and excluded from balances. Closing balances reconcile to the account balances.</p><table><thead><tr><th>Date</th><th>Account</th><th>Entry</th><th>Amount</th><th>Member / Reference</th><th>Running Balance</th><th>Note</th><th>Status</th></tr></thead><tbody>'+body+'</tbody></table></body></html>';
+  }
+  window.printCashBankStatement=function(){
+    const r=buildReport(),title='Cash & Bank Statement — '+(r.account==='all'?'All Accounts':r.account);
+    const w=window.open('','_blank','width=1100,height=800');
+    if(!w)return showToast('Please allow pop-ups for printing.');
+    w.document.open();w.document.write(reportHtml(r,title));w.document.close();w.focus();setTimeout(()=>w.print(),250);
+  };
+  window.exportCashBankExcel=function(){
+    const r=buildReport(),title='Cash_Bank_'+r.account+'_'+r.from+'_'+r.to;
+    const html=reportHtml(r,'Cash & Bank Statement — '+(r.account==='all'?'All Accounts':r.account));
+    const blob=new Blob([html],{type:'application/vnd.ms-excel;charset=utf-8'}),a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download=title.replace(/[^a-z0-9_]+/gi,'_')+'.xls';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);showToast('Cashbook Excel report exported with running balances.');
+  };
+})();
+</script>
 </body>
 </html>
