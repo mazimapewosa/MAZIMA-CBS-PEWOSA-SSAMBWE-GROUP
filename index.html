@@ -996,6 +996,80 @@ table:has(#cashBankTable) td .btn {font-size:10px !important; padding:4px 6px !i
 })();
 <\/script>
 
+
+<script>
+// MAZIMA cashbook consistency patch: original reversed entries and their
+// reversal rows remain visible, but neither side changes the running balance.
+(function(){
+  const entries=()=>db.cashBankEntries||[];
+  const accounts=()=>db.cashBankAccounts||[];
+  const accountId=e=>String(e.account_id||e.accountId||'');
+  const isExcluded=e=>!!(e.reversed||e.is_reversed||e.reversal_of);
+  const signed=e=>(String(e.entry_type||'').toLowerCase()==='withdrawal'?-1:1)*Number(e.amount||0);
+  const stamp=e=>String(e.created_at||e.posted_at||e.createdAt||e.postedAt||e.id||'');
+  const ordered=()=>[...entries()].sort((a,b)=>String(a.date||'').slice(0,10).localeCompare(String(b.date||'').slice(0,10))||stamp(a).localeCompare(stamp(b))||String(a.id||'').localeCompare(String(b.id||'')));
+  const openingAtStart=(account,all,from)=>{
+    const movement=all.filter(e=>accountId(e)===String(account.id)&&!isExcluded(e)).reduce((sum,e)=>sum+signed(e),0);
+    const base=Number(account.balance||0)-movement;
+    const before=all.filter(e=>accountId(e)===String(account.id)&&String(e.date||'').slice(0,10)<from&&!isExcluded(e)).reduce((sum,e)=>sum+signed(e),0);
+    return base+before;
+  };
+  window.renderCashBank=function(){
+    const list=accounts(),cash=list.find(a=>String(a.account_type||'').toLowerCase()==='cash'),bank=list.find(a=>String(a.account_type||'').toLowerCase()==='bank');
+    const put=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=money(Number(v||0));};
+    put('cashBalance',cash?.balance);put('bankBalance',bank?.balance);
+    if(typeof setDateDefaults==='function')setDateDefaults('cashBankFrom','cashBankTo');
+    const from=document.getElementById('cashBankFrom')?.value||'1900-01-01';
+    const to=document.getElementById('cashBankTo')?.value||(typeof isoLocalDate==='function'?isoLocalDate(new Date()):new Date().toISOString().slice(0,10));
+    const filter=document.getElementById('cashBankFilterAccount')?.value||'all';
+    const all=ordered(),running={};
+    list.forEach(a=>{running[String(a.id)]=openingAtStart(a,all,from)});
+    const rows=all.filter(e=>{const day=String(e.date||'').slice(0,10),a=list.find(x=>String(x.id)===accountId(e));return a&&day>=from&&day<=to&&(filter==='all'||String(a.account_type)===filter)}).map((e,i)=>{
+      const a=list.find(x=>String(x.id)===accountId(e)),key=String(a.id),excluded=isExcluded(e);
+      if(!excluded)running[key]=Number(running[key]||0)+signed(e);
+      return {e,a,amount:Number(e.amount||0),r:Number(running[key]||0),seq:i+1,excluded};
+    }).reverse();
+    const tbody=document.getElementById('cashBankTable');if(!tbody)return;
+    const table=tbody.closest('table');if(table){const head=table.querySelector('thead tr');if(head)head.innerHTML='<th>Posting #</th><th>Date</th><th>Account</th><th>Particulars / Member</th><th>Debit — Receipt</th><th>Credit — Payment</th><th>Running Balance</th><th>Reference / Note</th><th>Action / Status</th>';}
+    tbody.innerHTML=rows.length?rows.map(x=>{
+      const e=x.e,receipt=String(e.entry_type).toLowerCase()!=='withdrawal',linked=!!(e.related_transaction_id||e.related_repayment_id);
+      const status=e.reversed?'REVERSED':(e.reversal_of?'REVERSAL PAIR — EXCLUDED':'');
+      const action=status?`<span class="badge reversed">${status}</span>`:`<button class="btn orange" style="background:#ef8413" onclick="reverseCashBankEntry('${e.id}')">↩ Reverse</button>`;
+      return `<tr><td>${x.seq}</td><td>${esc(isoLocalDate(e.date))}</td><td>${esc(x.a?.name||x.a?.account_type||'—')}</td><td>${esc(e.member_id?memberName(e.member_id):(e.note||'—'))}</td><td class="cashDebit">${receipt?money(x.amount):'—'}</td><td class="cashCredit">${receipt?'—':money(x.amount)}</td><td><b>${money(x.r)}</b></td><td>${esc(e.note||'—')}<br><small>${esc(String(e.id||'').slice(0,12))}${e.reversal_of?' · reversal of '+esc(String(e.reversal_of).slice(0,12)):''}</small></td><td>${action}${currentRole==='Chairperson'?` <button class="btn red" onclick="hardDeleteCashBankEntry('${e.id}')">Hard Delete</button>`:''}${linked?'<small class="muted">Linked record</small>':''}</td></tr>`;
+    }).join(''):`<tr><td colspan="9" class="empty">No cash/bank activity in the selected period.</td></tr>`;
+    const summary=document.getElementById('cashBankSummary');
+    if(summary){
+      const chosen=filter==='all'?list:list.filter(a=>String(a.account_type)===filter);
+      const cards=chosen.map(a=>{
+        const relevant=all.filter(e=>accountId(e)===String(a.id)&&String(e.date||'').slice(0,10)>=from&&String(e.date||'').slice(0,10)<=to&&!isExcluded(e));
+        const receipts=relevant.filter(e=>String(e.entry_type).toLowerCase()!=='withdrawal').reduce((n,e)=>n+Number(e.amount||0),0);
+        const payments=relevant.filter(e=>String(e.entry_type).toLowerCase()==='withdrawal').reduce((n,e)=>n+Number(e.amount||0),0);
+        const opening=openingAtStart(a,all,from);
+        return `<span class="reportTotal"><b>${esc(a.name||a.account_type)}</b><br>Opening: ${money(opening)} &nbsp; Debit / Receipts: ${money(receipts)} &nbsp; Credit / Payments: ${money(payments)} &nbsp; Closing: ${money(opening+receipts-payments)}</span>`;
+      }).join('');
+      summary.innerHTML=`<b>Cashbook — debit/credit format.</b> Reversed entries and their paired reversal rows remain in history but are excluded from balances. <div class="reportTotals">${cards}</div>`;
+    }
+  };
+  const priorReportData=window.reportData||reportData;
+  window.reportData=function(){
+    const c=reportConfig();
+    if(c.type!=='Cash Statement'&&c.type!=='Bank Statement')return priorReportData.apply(this,arguments);
+    const type=c.type==='Cash Statement'?'Cash':'Bank',acct=accounts().find(a=>String(a.account_type)===type);
+    const headers=['Date','Entry','Amount','Running Balance','Member / Reference','Note'];
+    if(!acct)return {headers,rows:[],totals:[`Opening Balance: ${money(0)}`,`Closing Balance: ${money(0)}`]};
+    const all=ordered().filter(e=>accountId(e)===String(acct.id));
+    const opening=openingAtStart(acct,all,c.from);let bal=opening;const rows=[];
+    all.filter(e=>String(e.date||'').slice(0,10)>=c.from&&String(e.date||'').slice(0,10)<=c.to).forEach(e=>{
+      const excluded=isExcluded(e);if(!excluded)bal+=signed(e);
+      const label=e.reversed?'Reversed '+e.entry_type:(e.reversal_of?'Reversal pair — excluded':e.entry_type);
+      const note=(e.note||'')+(excluded?(e.reversed?' [EXCLUDED FROM BALANCE — reversed]':' [EXCLUDED FROM BALANCE — paired reversal]'):'');
+      rows.push([isoLocalDate(e.date),label,money(e.amount),money(bal),e.member_id?memberName(e.member_id):'—',note]);
+    });
+    return {headers,rows,totals:[`Opening Balance: ${money(opening)}`,`Closing Balance: ${money(bal)}`,`Period Net Movement: ${money(bal-opening)}`]};
+  };
+})();
+</script>
+
 </body></html>`);w.document.close()}
 function printSelectedReport(){if(currentRole!=='Chairperson')return showToast('Only the Chairperson can print general reports.');const c=reportConfig();reportWindow(c,reportData())}
 function exportSelectedReportPDF(){if(currentRole!=='Chairperson')return showToast('Only the Chairperson can export reports.');showToast('PDF export opened. Choose “Save as PDF” in the print dialog.');const c=reportConfig();reportWindow(c,reportData())}
@@ -2692,13 +2766,16 @@ window.saveSaccoExpenditure=async function(){
   window.refreshCompletedInterestSummary = function(){
     const available=availableInterest();
     const completed=completedInterestTotal();
+    const expenses=(db.expenses||[]).reduce((sum,e)=>sum+Math.max(0,num(e.amount)),0);
+    const netAvailable=Math.max(0,Math.round((available-expenses)*100)/100);
     const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=money(value)};
     set('interestEarned',available);
     set('cycleInterestDashboard',available);
-    const ie=document.getElementById('interestEarned'); if(ie)ie.title='Unshared completed-loan interest available now: '+money(available)+' | Lifetime completed-loan interest: '+money(completed)+' | Previously consumed/shared: '+money(Math.max(0,completed-available));
-    const net=document.getElementById('netInterestDashboard');if(net)net.textContent=money(available);
+    set('cycleExpenditureDashboard',expenses);
+    set('netInterestDashboard',netAvailable);
+    const ie=document.getElementById('interestEarned'); if(ie)ie.title='Unshared completed-loan interest available now: '+money(available)+' | Recorded SACCO expenditures: '+money(expenses)+' | Net available after expenses: '+money(netAvailable)+' | Lifetime completed-loan interest: '+money(completed);
     const desc=document.querySelector('#interestEarned')?.parentElement;
-    if(desc)desc.title='This figure falls after interest is distributed or allocated to approved SACCO expenses.';
+    if(desc)desc.title='Net interest available is completed-loan interest less recorded SACCO expenditures.';
   };
   window.showLoanInterestDetails = function(){
     const completed=(db.loans||[]).filter(l=>String(l.status||'').toLowerCase()==='completed');
@@ -2711,8 +2788,10 @@ window.saveSaccoExpenditure=async function(){
     const today=new Date().toISOString().slice(0,10);
     const first=(db.loans||[]).filter(l=>String(l.status||'').toLowerCase()==='completed').map(l=>String(l.date||'').slice(0,10)).filter(Boolean).sort()[0]||today;
     const gross=availableInterest();
+    const expenses=(db.expenses||[]).reduce((sum,e)=>sum+Math.max(0,num(e.amount)),0);
+    const net=Math.max(0,Math.round((gross-expenses)*100)/100);
     const shares=(db.members||[]).reduce((sum,m)=>sum+Math.max(0,num(accountQty(m.id,'Shares'))),0);
-    openModal(`<h2>Share All Unshared Completed-Loan Interest</h2><p>All completed loans are included, regardless of cycle. The gross available amount is fixed from the remaining unshared interest; a successful share reduces it by the full gross amount, including any portion allocated to approved SACCO expenses.</p><div class="form" style="box-shadow:none;padding:0"><div class="field"><label>Record start date (reference only)</label><input id="cycleStart" type="date" value="${first}"></div><div class="field"><label>Record end date</label><input id="cycleEnd" type="date" value="${today}"></div><div class="field"><label>All unshared completed-loan interest (UGX)</label><input id="grossInterest" value="${gross}" disabled></div><div class="field"><label>Approved SACCO expenses to allocate from this interest (UGX)</label><input id="cycleExpenses" type="number" min="0" max="${gross}" value="0"></div><div class="field"><label>Net amount to deposit into members' Savings (UGX)</label><input id="netInterestToShare" value="${gross}" disabled></div><div class="field"><label>Total Ordinary Shares</label><input value="${shares}" disabled></div><div class="field full"><small>Each member's net interest share is deposited into their Savings account according to ordinary share quantity. Once processed, the available completed-loan interest returns to zero.</small></div><div class="field full"><button class="btn green" style="width:100%" onclick="confirmInterestDistribution()">Confirm, Deposit to Savings & Clear Available Interest</button></div></div>`);
+    openModal(`<h2>Share All Unshared Completed-Loan Interest</h2><p>All completed loans are included, regardless of cycle. The gross available amount is reduced by recorded SACCO expenses before allocation to members.</p><div class="form" style="box-shadow:none;padding:0"><div class="field"><label>Record start date (reference only)</label><input id="cycleStart" type="date" value="${first}"></div><div class="field"><label>Record end date</label><input id="cycleEnd" type="date" value="${today}"></div><div class="field"><label>All unshared completed-loan interest (UGX)</label><input id="grossInterest" value="${gross}" disabled></div><div class="field"><label>Approved SACCO expenses to allocate from this interest (UGX)</label><input id="cycleExpenses" type="number" min="0" max="${gross}" value="${expenses}"></div><div class="field"><label>Net amount to deposit into members' Savings (UGX)</label><input id="netInterestToShare" value="${net}" disabled></div><div class="field"><label>Total Ordinary Shares</label><input value="${shares}" disabled></div><div class="field full"><small>Each member's net interest share is deposited into their Savings account according to ordinary share quantity. Once processed, the available completed-loan interest returns to zero.</small></div><div class="field full"><button class="btn green" style="width:100%" onclick="confirmInterestDistribution()">Confirm, Deposit to Savings & Clear Available Interest</button></div></div>`);
     const recalc=()=>{const e=Math.max(0,num(document.getElementById('cycleExpenses')?.value));const g=availableInterest();const n=document.getElementById('netInterestToShare');if(n)n.value=Math.max(0,g-e);};
     const ex=document.getElementById('cycleExpenses');if(ex)ex.oninput=recalc;
   };
