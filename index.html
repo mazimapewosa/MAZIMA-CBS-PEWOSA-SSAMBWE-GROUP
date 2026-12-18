@@ -424,7 +424,7 @@ table{width:100%;border-collapse:collapse;min-width:700px}th,td{padding:12px 13p
     <div style="text-align:center;margin-bottom:18px"><div style="font-size:34px">🏦</div><h2 style="margin:6px 0">MAZIMA CBS PEWOSA SSAMBWE</h2><p style="color:#63747b;margin:0">Secure online sign in</p></div>
     <div class="field"><label>Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="your@email.com"></div>
     <div class="field"><label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password"></div>
-    <button class="btn green" style="width:100%;margin-top:8px" onclick="supabaseLogin()">Sign In</button>
+    <button id="supabaseLoginBtn" type="button" class="btn green" style="width:100%;margin-top:8px" onclick="window.supabaseLogin()">Sign In</button>
     <div id="loginMsg" style="margin-top:12px;font-size:13px;text-align:center;color:#b23b3b"></div>
   </div>
 </div>
@@ -2012,11 +2012,24 @@ function ensureOnline(action='use this feature'){
 window.supabaseLogin=async function supabaseLogin(){
   const email=(document.getElementById('loginEmail')?.value||'').trim();
   const password=document.getElementById('loginPassword')?.value||'';
-  if(!email||!password)return setLoginMsg('Enter your email and password.');
-  setLoginMsg('Signing in…');
-  const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
-  if(error){setLoginMsg(error.message);return;}
-  await onlineBootstrap(data.user);
+  const button=document.getElementById('supabaseLoginBtn');
+  if(!email||!password){setLoginMsg('Enter your email and password.');return;}
+  if(button&&button.disabled)return;
+  if(button){button.disabled=true;button.textContent='Signing in…';button.style.opacity='.7';}
+  setLoginMsg('Connecting securely…');
+  try{
+    if(!supabaseClient||!supabaseClient.auth)throw new Error('Secure login service is unavailable. Refresh the page and try again.');
+    const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+    if(error)throw error;
+    if(!data||!data.user)throw new Error('Sign-in did not return a user account. Please try again.');
+    setLoginMsg('Credentials accepted. Loading your MAZIMA account…');
+    await onlineBootstrap(data.user);
+  }catch(error){
+    console.error('MAZIMA sign-in failed:',error);
+    setLoginMsg(error&&error.message?error.message:'Unable to sign in. Check your connection and try again.');
+  }finally{
+    if(button){button.disabled=false;button.textContent='Sign In';button.style.opacity='1';}
+  }
 }
 async function supabaseLogout(){
   await supabaseClient.auth.signOut();
@@ -2256,12 +2269,20 @@ async function toggleMemberPortalLogin(memberId,isActive){
 }
 async function initSupabase(){
   setAuthUI();
-  const {data}=await supabaseClient.auth.getSession();
-  if(data.session)await onlineBootstrap(data.session.user);
-  supabaseClient.auth.onAuthStateChange(async (_event,session)=>{
-    if(session){await onlineBootstrap(session.user);}
-    else{onlineUser=null;onlineProfile=null;onlineReady=false;currentRole='Member';currentMemberId='';db=JSON.parse(JSON.stringify(DEFAULT_DB));setAuthUI();renderAll();applyPermissions();syncSettingsUI();}
-  });
+  try{
+    const {data,error}=await supabaseClient.auth.getSession();
+    if(error)throw error;
+    if(data&&data.session)await onlineBootstrap(data.session.user);
+    supabaseClient.auth.onAuthStateChange(async (_event,session)=>{
+      try{
+        if(session){await onlineBootstrap(session.user);}
+        else{onlineUser=null;onlineProfile=null;onlineReady=false;currentRole='Member';currentMemberId='';db=JSON.parse(JSON.stringify(DEFAULT_DB));setAuthUI();renderAll();applyPermissions();syncSettingsUI();}
+      }catch(error){console.error('MAZIMA auth state error:',error);setLoginMsg(error&&error.message?error.message:'Could not restore your sign-in session.');}
+    });
+  }catch(error){
+    console.error('MAZIMA session initialization failed:',error);
+    setLoginMsg('Could not connect to secure sign-in. Check your internet connection, refresh, and try again.');
+  }
 }
 initSupabase();
 
