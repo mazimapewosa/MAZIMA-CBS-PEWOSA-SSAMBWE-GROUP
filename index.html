@@ -2273,11 +2273,19 @@ async function initSupabase(){
     const {data,error}=await supabaseClient.auth.getSession();
     if(error)throw error;
     if(data&&data.session)await onlineBootstrap(data.session.user);
-    supabaseClient.auth.onAuthStateChange(async (_event,session)=>{
-      try{
-        if(session){await onlineBootstrap(session.user);}
-        else{onlineUser=null;onlineProfile=null;onlineReady=false;currentRole='Member';currentMemberId='';db=JSON.parse(JSON.stringify(DEFAULT_DB));setAuthUI();renderAll();applyPermissions();syncSettingsUI();}
-      }catch(error){console.error('MAZIMA auth state error:',error);setLoginMsg(error&&error.message?error.message:'Could not restore your sign-in session.');}
+    // Keep the Supabase auth callback synchronous. Running database queries
+    // inside this callback can contend with the auth lock during sign-in.
+    supabaseClient.auth.onAuthStateChange((_event,session)=>{
+      if(_event==='SIGNED_IN')return; // supabaseLogin() bootstraps the signed-in user.
+      if(session){
+        Promise.resolve().then(()=>onlineBootstrap(session.user)).catch(error=>{
+          console.error('MAZIMA auth state error:',error);
+          setLoginMsg(error&&error.message?error.message:'Could not restore your sign-in session.');
+        });
+      }else{
+        onlineUser=null;onlineProfile=null;onlineReady=false;currentRole='Member';currentMemberId='';
+        db=JSON.parse(JSON.stringify(DEFAULT_DB));setAuthUI();renderAll();applyPermissions();syncSettingsUI();
+      }
     });
   }catch(error){
     console.error('MAZIMA session initialization failed:',error);
