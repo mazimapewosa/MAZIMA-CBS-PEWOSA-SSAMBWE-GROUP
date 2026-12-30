@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "MAZIMA CBS PEWOSA SSAMBWE",
+  "short_name": "MAZIMA PEWOSA",
+  "description": "MAZIMA PEWOSA SACCO savings, shares, loans and cashbook management system.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f2f6f8",
+  "theme_color": "#06324a",
+  "categories": ["finance", "business"],
+  "icons": [
+    { "src": "./icons/mazima-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./icons/mazima-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
