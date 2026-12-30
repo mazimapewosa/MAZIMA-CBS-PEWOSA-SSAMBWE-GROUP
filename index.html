@@ -105,6 +105,13 @@ table{width:100%;border-collapse:collapse;min-width:700px}th,td{padding:12px 13p
   @media(max-width:800px){.accountFilter{grid-template-columns:1fr 1fr}}
   @media(max-width:560px){.accountFilter{grid-template-columns:1fr}}
 </style>
+
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./icons/mazima-192.svg">
+<link rel="apple-touch-icon" href="./icons/mazima-512.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MAZIMA PEWOSA">
 </head>
 <body>
 <div class="app">
@@ -3114,5 +3121,67 @@ window.saveSaccoExpenditure=async function(){
   };
 })();
 </script>
+
+<script id="mazima-pwa-install">
+(function(){
+  if (window.__mazimaPwaReady) return;
+  window.__mazimaPwaReady = true;
+  var standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (standalone || navigator.standalone === true) return;
+
+  var installPrompt = null;
+  var button = document.createElement('button');
+  button.id = 'mazima-pwa-install';
+  button.type = 'button';
+  button.textContent = '⬇ Install MAZIMA';
+  button.setAttribute('aria-label','Install MAZIMA PEWOSA on this phone');
+  button.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:35;padding:12px 16px;border:0;border-radius:28px;background:#159447;color:#fff;font-weight:800;font-size:14px;box-shadow:0 5px 18px #0003;display:none;cursor:pointer';
+  document.body.appendChild(button);
+
+  function show(){ button.style.display='block'; }
+  function hide(){ button.style.display='none'; }
+
+  if (ios) show();
+  window.addEventListener('beforeinstallprompt',function(event){
+    event.preventDefault();
+    installPrompt=event;
+    show();
+  });
+  window.addEventListener('appinstalled',function(){
+    installPrompt=null;
+    hide();
+  });
+  button.addEventListener('click',async function(){
+    if(installPrompt){
+      var promptEvent=installPrompt;
+      installPrompt=null;
+      try{
+        await promptEvent.prompt();
+        var choice=await promptEvent.userChoice;
+        if(choice && choice.outcome==='accepted') hide();
+      }catch(error){
+        alert('To install MAZIMA, open your browser menu and choose Install app or Add to Home Screen.');
+      }
+      return;
+    }
+    if(ios){
+      alert('To install MAZIMA on iPhone: tap the Share button in Safari, scroll down, then tap “Add to Home Screen” and choose Add.');
+    }else{
+      alert('To install MAZIMA: open the browser menu (⋮ in Chrome) and choose “Install app” or “Add to Home screen”.');
+    }
+  });
+
+  if('serviceWorker' in navigator){
+    window.addEventListener('load',function(){
+      navigator.serviceWorker.register('./service-worker.js',{scope:'./'}).catch(function(error){
+        console.warn('MAZIMA app installation support could not register its service worker:',error);
+      });
+    });
+  }
+})();
+</script>
+
 </body>
 </html>
